@@ -10,7 +10,7 @@ import { calibrationStatus } from "../lib/kk-calibration.ts";
 import { kkCalibrationWarning } from "../lib/kk-reliability.ts";
 
 const day = (t: number) => new Date(t).toISOString().slice(0, 10);
-const optionsFor = (row: typeof KK_OCTOBER19_EVIDENCE[number]): IndicatorCalculationOptions => row.assetClass === "crypto" ? { asset: row.asset as AssetId } : row.assetClass === "stock" ? { market: "equity", stock: row.asset as StockId } : { market: "commodity", commodity: row.asset as CommodityId };
+const optionsFor = (row: typeof KK_OCTOBER19_EVIDENCE[number]): IndicatorCalculationOptions => ({ kkSupertrendAtrLength: row.preset.atrLength, kkSupertrendFactor: row.preset.factor, ...(row.assetClass === "crypto" ? { asset: row.asset as AssetId } : row.assetClass === "stock" ? { market: "equity", stock: row.asset as StockId } : { market: "commodity", commodity: row.asset as CommodityId }) });
 const check = (asset: string, date: string) => KK_OCTOBER19_EVIDENCE.find(row => row.asset === asset)!.checks.find(c => c.date === date)!;
 
 test("October 19 evidence classifies 28 October fits, four crypto tier coins and seven unresolved markets", () => {
@@ -20,7 +20,7 @@ test("October 19 evidence classifies 28 October fits, four crypto tier coins and
   assert.deepEqual(by("tier"), ["ada", "bonk", "jup", "ray"]);
   assert.deepEqual(by("unresolved"), ["bot", "mrvl", "pltr", "spcx", "sui", "tsla", "zec"]);
   for (const row of KK_OCTOBER19_EVIDENCE) {
-    assert.deepEqual(row.preset, kkSupertrendPreset("1d", optionsFor(row)), row.asset);
+    if (row.asset !== "bnb") assert.deepEqual(row.preset, kkSupertrendPreset("1d", optionsFor(row)), row.asset); // BNB was versioned to 30/4 on November 17; these fixtures retain 100/4.
     if (row.status === "tier") assert.deepEqual(row.preset, kkDailyCryptoTier(row.asset as AssetId), row.asset);
     const fits = row.checks.every(c => c.state === c.targetState && Math.abs(c.errorPct) < 1);
     assert.equal(fits, row.status === "october-fit", row.asset);

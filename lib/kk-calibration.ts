@@ -11,10 +11,11 @@ import { KK_SEPTEMBER28_EVIDENCE } from "./kk-september28-evidence.ts";
 import { KK_OCTOBER3_EVIDENCE } from "./kk-october3-evidence.ts";
 import { KK_OCTOBER5_EVIDENCE } from "./kk-october5-evidence.ts";
 import { KK_OCTOBER19_EVIDENCE } from "./kk-october19-evidence.ts";
+import { KK_NOVEMBER17_BNB } from "./kk-november17-evidence.ts";
 import { KK_RAY_EVIDENCE } from "./kk-ray-evidence.ts";
 import { ETH_KK_CALIBRATION, SOL_KK_CALIBRATION, XMR_KK_CALIBRATION, DOGE_KK_CALIBRATION, LINK_KK_CALIBRATION, SUI_KK_CALIBRATION, type OhlcRow } from "./kk-reference-data.ts";
 
-export const KK_CALIBRATION_VERSION = "2026-10-19";
+export const KK_CALIBRATION_VERSION = "2026-11-17";
 type Reference = { id: string; asset: AssetId; label: string; venue: string; denomination: string; start: number; rows: readonly OhlcRow[]; target: number; state: "bull" | "bear"; flipCandle: number; tolerance: number; previous: { atrLength: number; factor: number }; reason: string };
 export const KK_REFERENCES: Reference[] = [
   { id: "eth-original", asset: "eth", label: "Original ETH weekly reference", venue: "Bitfinex", denomination: "USD", start: Date.UTC(2025, 0, 20), rows: ETH_KK_CALIBRATION, target: 1709.38, state: "bull", flipCandle: Date.UTC(2026, 7, 17), tolerance: .01, previous: { atrLength: 10, factor: 3 }, reason: "Multiplier 3 → 2, ATR unchanged: a closer trail reproduces the bullish state and bearish reversal level." },
@@ -46,6 +47,7 @@ function weeklyRuleStatus(asset: AssetId | undefined, stock?: StockId, commodity
 export function calibrationStatus(asset: AssetId | undefined, timeframe: Timeframe, stock?: StockId, commodity?: CommodityId) {
   if (timeframe === "1w") return weeklyRuleStatus(asset, stock, commodity);
   const id = commodity ?? stock ?? asset;
+  if (id === "bnb") return `Daily 30/4 · ${KK_NOVEMBER17_BNB.checks.length} dated charts within 1% · reviewed November 17`;
   const october19 = KK_OCTOBER19_EVIDENCE.find(row => row.asset === id);
   if (october19) return october19.status === "october-fit" ? `Daily October fit · ${october19.checks.length} charts within 1% · reviewed October 19`
     : october19.status === "tier" ? `Daily crypto tier ${october19.preset.atrLength}/${october19.preset.factor} · no October fit · reviewed October 19`

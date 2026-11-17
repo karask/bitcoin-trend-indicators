@@ -4,7 +4,7 @@ import fs from "node:fs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { KK_OCTOBER19_EVIDENCE } from "../lib/kk-october19-evidence.ts";
-import { backtest, calculateIndicators, kkSupertrendPreset, type Candle, type IndicatorCalculationOptions, type KkPreset } from "../lib/regimes.ts";
+import { backtest, calculateIndicators, type Candle, type IndicatorCalculationOptions, type KkPreset } from "../lib/regimes.ts";
 import type { AssetId } from "../lib/markets.ts";
 import type { StockId } from "../lib/stocks.ts";
 import type { CommodityId } from "../lib/commodities.ts";
@@ -70,7 +70,8 @@ for (const o of charts) {
   const fixture = read(o.fixture), candles = fixture.candles as Candle[];
   if (day(candles.at(-1)!.time) !== o.through || candles.some(c => !c.complete || day(c.time)! > o.through)) throw new Error(`Invalid cutoff: ${o.asset}`);
   refs.push({ date: "2026-10-24", fixture: o.fixture, candles, target: o.target, targetState: o.targetState, targetLastFlip: o.targetLastFlip, chartPendingCount: o.pendingCount, formingPrice: o.assetClass === "crypto" ? o.chartClose : undefined });
-  const preset = kkSupertrendPreset("1d", optionsFor(o));
+  // Historical review: do not silently substitute a later production refit.
+  const preset = KK_OCTOBER19_EVIDENCE.find(row => row.asset === o.asset)!.preset;
   const fastReplays = refs.map(ref => preparedReplay(ref.candles));
   const score = (p: KkPreset) => {
     const checks = refs.map(ref => {

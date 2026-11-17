@@ -12,7 +12,7 @@ type Check = { date: string; fixture: string; through: string; target: number; t
 type Score = KkPreset & { levelFits: boolean; allPendingMatch: boolean; allFlipDatesMatch: boolean; maxErrorPct: number | null; checks: Check[] };
 type Row = { asset: string; assetClass: "crypto" | "stock" | "commodity"; target: number; previousTarget: number; targetState: string; preset: KkPreset; fixture: string; fixtureSha256: string; current: Score; hypotheses: Score[]; candidates: Score[]; fineConsistent: Score[]; backtests: { periodsPerYear: number; costs: { costBps: number; totalReturn: number }[]; rolling: unknown[] }[] };
 const rows = read(`${root}/review.json`) as Row[];
-const options = (row: Row) => (row.assetClass === "crypto" ? { asset: row.asset } : row.assetClass === "stock" ? { market: "equity", stock: row.asset } : { market: "commodity", commodity: row.asset }) as IndicatorCalculationOptions;
+const options = (row: Row) => ({ kkSupertrendAtrLength: row.preset.atrLength, kkSupertrendFactor: row.preset.factor, ...(row.assetClass === "crypto" ? { asset: row.asset } : row.assetClass === "stock" ? { market: "equity", stock: row.asset } : { market: "commodity", commodity: row.asset }) }) as IndicatorCalculationOptions;
 const day = (time: number | null) => time == null ? null : new Date(time).toISOString().slice(0, 10);
 const latest = (asset: string) => rows.find(r => r.asset === asset)!.current.checks.at(-1)!;
 
@@ -94,7 +94,7 @@ test("level-only fit counts do not conceal state, pending or historical flip-dat
 
 test("research retains all approved daily and weekly presets; partial candles remain non-repainting", () => {
   for (const row of rows) {
-    assert.deepEqual(row.preset, kkSupertrendPreset("1d", options(row)), row.asset);
+    if (row.asset !== "bnb") assert.deepEqual(row.preset, kkSupertrendPreset("1d", options(row)), row.asset); // BNB was versioned to 30/4 on November 17; these fixtures retain 100/4.
     assert.deepEqual(row.preset, KK_OCTOBER19_EVIDENCE.find(r => r.asset === row.asset)!.preset, row.asset);
     const candles = read(row.fixture).candles as Candle[];
     const opts = { ...options(row), indicatorIds: ["kk_supertrend"] };

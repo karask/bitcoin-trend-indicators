@@ -101,7 +101,8 @@ export function kkDailyCryptoTier(asset?: AssetId): KkPreset {
   return cap >= 12 ? KK_DAILY_CRYPTO_TIERS.large : cap >= 8 ? KK_DAILY_CRYPTO_TIERS.mid : KK_DAILY_CRYPTO_TIERS.small;
 }
 
-// Daily presets fit every October 3/5/9/12/16/19 chart within 1% with the held trail (or already did and were retained).
+// October 19 daily review: retained fits and explicitly unresolved baselines.
+// Later batches expose additional mismatches; only BNB was refitted November 17.
 // Crypto absent here uses the market-cap tier; stocks and futures absent here use KK_DAILY_UNCALIBRATED.
 const KK_DAILY_CRYPTO_PRESETS: Partial<Record<AssetId, KkPreset>> = {
   btc: { atrLength: 15, factor: 2 },
@@ -114,7 +115,9 @@ const KK_DAILY_CRYPTO_PRESETS: Partial<Record<AssetId, KkPreset>> = {
   op: { atrLength: 50, factor: 3.5 },
   atom: { atrLength: 5, factor: 3.5 },
   dot: { atrLength: 50, factor: 4.5 },
-  bnb: { atrLength: 100, factor: 4 },
+  // November 17: 30/4 reuses XMR's pair and fits all ten dated daily batches,
+  // available flip dates and counters; weekly BNB remains 10/2.
+  bnb: { atrLength: 30, factor: 4 },
   avax: { atrLength: 100, factor: 3 },
   qnt: { atrLength: 27, factor: 3 },
   vvv: { atrLength: 20, factor: 3.5 },
