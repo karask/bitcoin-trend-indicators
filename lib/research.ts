@@ -1,5 +1,5 @@
 import { backtest, backtestDetail, type AnnualizationOptions, type Candle, type SignalSnapshot, type Timeframe } from "./regimes.ts";
-import { flipScorecard, scorecardRank } from "./flip-scorecard.ts";
+import { flipScorecard } from "./flip-scorecard.ts";
 
 /** All eligible regime models use identical open-to-open intervals after warmup. */
 export function researchWindow(candles: Candle[], signals: SignalSnapshot[]) {
@@ -20,9 +20,12 @@ export function buildResearch(candles: Candle[], signals: SignalSnapshot[], sele
   const benchmarkSignal = selected ? { ...selected, id: "buy_hold", shortName: "Buy and hold", states: candles.map(() => "bull" as const) } : null;
   const detail = selected ? backtestDetail(candles, selected, timeframe, 15, settings) : null;
   const benchmark = benchmarkSignal ? backtestDetail(candles, benchmarkSignal, timeframe, 15, settings) : null;
-  const backtests = window ? backtest(candles, window.comparable, timeframe, 15, settings) : [];
-  // Same models and evaluation start as the backtests; ranked by mean buy/sell hit rate at the middle horizon.
-  const scorecards = window ? window.comparable.map(signal => flipScorecard(candles, signal, timeframe, window.startIndex)).sort((a, b) => (scorecardRank(b) ?? -1) - (scorecardRank(a) ?? -1)) : [];
+  // Indicator-menu order, not a ranking: on the archived histories a model's Calmar rank in one
+  // half of the window barely predicted its rank in the other (median Spearman 0.30 across the 26 archived November 2026 histories).
+  const order = new Map(window?.comparable.map((signal, index) => [signal.id, index]) ?? []);
+  const backtests = window ? backtest(candles, window.comparable, timeframe, 15, settings).sort((a, b) => order.get(a.indicatorId)! - order.get(b.indicatorId)!) : [];
+  // Same models, order and evaluation start as the backtests.
+  const scorecards = window ? window.comparable.map(signal => flipScorecard(candles, signal, timeframe, window.startIndex, periodsPerYear)) : [];
   const sensitivity = [5, 15, 30].map(costBps => ({ costBps, result: selected ? backtestDetail(candles, selected, timeframe, costBps, settings)?.summary ?? null : null }));
   const rolling = [];
   const windowSize = periodsPerYear * 4;

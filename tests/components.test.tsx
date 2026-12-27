@@ -162,6 +162,11 @@ test("research renders matched dates, benchmark, costs, curves, ledger and full 
   for (const text of ["FLIP SCORECARD", "How good are the buy and sell flips?", "13 weeks", "all horizons and completed regimes"]) assert.ok(html.includes(text), text);
   assert.match(html, /data-label="Buys right"/);
   assert.equal((html.match(/data-label="Buys right"/g) ?? []).length, research.scorecards.length);
+  // Hit rates sit beside their base rate, interval and bull-minus-bear spread; nothing is presented as a ranking.
+  for (const label of ["Buys vs random", "Sells vs random", "Bull − bear / yr"]) assert.equal((html.match(new RegExp(`data-label="${label}"`, "g")) ?? []).length, research.scorecards.length, label);
+  assert.equal((html.match(/class="scorecard-range"/g) ?? []).length, 2 * research.scorecards.length);
+  assert.match(html, /listed in menu order, not ranked/i);
+  assert.doesNotMatch(html, /Ranked by/);
   const unavailable = buildResearch(candles.slice(0, 5), calculateIndicators(candles.slice(0, 5), "1w"), "ichimoku", "1w");
   const empty = renderToStaticMarkup(<ResearchPanel research={unavailable} selectedName="Ichimoku" />);
   assert.match(empty, /No allocation backtest/);
