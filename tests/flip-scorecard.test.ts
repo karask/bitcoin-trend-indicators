@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FLIP_SCORECARD_SETTINGS, flipScorecard, scorecardRank } from "../lib/flip-scorecard.ts";
+import { FLIP_SCORECARD_SETTINGS, flipScorecard, scorecardRank, wilsonInterval } from "../lib/flip-scorecard.ts";
 import { buildResearch } from "../lib/research.ts";
-import { calculateIndicators, type Candle, type RegimeState } from "../lib/regimes.ts";
+import { calculateIndicators, INDICATOR_SPECS, type Candle, type RegimeState } from "../lib/regimes.ts";
 
 const DAY = 86_400_000;
 const candle = (i: number, open: number): Candle => ({ time: Date.UTC(2025, 0, 6) + i * 7 * DAY, open, high: open + 1, low: open - 1, close: open, volume: 1, complete: true });
@@ -36,6 +36,44 @@ test("flips execute at the next open and are scored by direction, horizon, whips
   assert.equal(card.bear.medianRegimeReturn, 131 / 113 - 1);
   assert.equal(card.bear.winRate, 0);
   assert.equal(scorecardRank(card), .5);
+  // Every open in a rising series is followed by a higher one: a random buy is always right,
+  // a random sell never is, so neither direction adds anything over the base rate.
+  assert.deepEqual(card.bull.horizons.map(h => h.baseRate), [1, 1, 1]);
+  assert.deepEqual(card.bear.horizons.map(h => h.baseRate), [0, 0, 0]);
+  assert.deepEqual([...card.bull.horizons, ...card.bear.horizons].map(h => h.edge), [0, 0, 0, 0, 0, 0]);
+  assert.deepEqual([card.bull.horizons[0].hitRateLow, card.bull.horizons[0].hitRateHigh], wilsonInterval(2, 2));
+  assert.deepEqual([card.bear.horizons[0].hitRateLow, card.bear.horizons[0].hitRateHigh], wilsonInterval(0, 1));
+  // Bull minus bear uses the backtest's intervals: the state confirmed at close i - 1 holds from open i to open i + 1.
+  const move = (i: number) => opens[i + 1] / opens[i] - 1;
+  const average = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+  const bullBars = [11, 12, ...Array.from({ length: 28 }, (_, k) => 31 + k)];
+  const bearBars = [...Array.from({ length: 10 }, (_, k) => 1 + k), ...Array.from({ length: 18 }, (_, k) => 13 + k)];
+  assert.ok(Math.abs(card.bullBearSpread! - (average(bullBars.map(move)) - average(bearBars.map(move))) * 52) < 1e-12);
+});
+
+test("Wilson intervals bound small samples honestly", () => {
+  const [low, high] = wilsonInterval(9, 15)!;
+  assert.ok(Math.abs(low - .357) < .001 && Math.abs(high - .802) < .001, "60% of 15 flips is anywhere from about 36% to 80%");
+  assert.deepEqual(wilsonInterval(0, 0), null);
+  const [none, someUpper] = wilsonInterval(0, 10)!;
+  assert.equal(none, 0);
+  assert.ok(someUpper > .25 && someUpper < .35);
+});
+
+test("the base rate scores every open in the window, whatever the states", () => {
+  // Alternating up and down weeks: half of all four-week moves rise.
+  const opens = Array.from({ length: 80 }, (_, i) => 100 + (i % 8 < 4 ? i % 8 : 8 - i % 8) + i * 0.01);
+  const candles = opens.map((open, i) => candle(i, open));
+  const flat = flipScorecard(candles, { id: "flat", shortName: "Flat", states: candles.map(() => "bull") }, "1w", 10);
+  const choppy = flipScorecard(candles, { id: "chop", shortName: "Chop", states: candles.map((_, i) => i % 6 < 3 ? "bull" : "bear") }, "1w", 10);
+  assert.equal(flat.bull.flips, 0);
+  assert.equal(flat.bull.horizons[0].hitRate, null);
+  assert.equal(flat.bull.horizons[0].edge, null);
+  assert.deepEqual(flat.bull.horizons.map(h => h.baseRate), choppy.bull.horizons.map(h => h.baseRate));
+  const expected = (() => { let up = 0, n = 0; for (let i = 9; i + 5 < candles.length; i++) { n++; if (opens[i + 5] > opens[i + 1]) up++; } return up / n; })();
+  assert.equal(choppy.bull.horizons[0].baseRate, expected);
+  assert.ok(Math.abs(choppy.bull.horizons[0].edge! - (choppy.bull.horizons[0].hitRate! - expected)) < 1e-12);
+  assert.equal(flat.bullBearSpread, null, "No bearish periods: no spread");
 });
 
 test("flips before the research start, neutral entries and the warmup seed are not counted", () => {
@@ -56,8 +94,18 @@ test("research reports a scorecard for every comparable model on the shared wind
   const signals = calculateIndicators(candles, "1d", { asset: "btc" });
   const research = buildResearch(candles, signals, "kk_supertrend", "1d");
   assert.deepEqual(research.scorecards.map(card => card.indicatorId).sort(), research.backtests.map(row => row.indicatorId).sort());
-  const ranks = research.scorecards.map(card => scorecardRank(card) ?? -1);
-  assert.deepEqual(ranks, [...ranks].sort((a, b) => b - a));
+  // Listed in indicator-menu order, the same for both tables, never re-sorted by a score.
+  const menu = INDICATOR_SPECS.map(spec => spec.id);
+  const ids = research.scorecards.map(card => card.indicatorId);
+  assert.deepEqual(research.backtests.map(row => row.indicatorId), ids);
+  assert.deepEqual(ids, [...ids].sort((a, b) => menu.indexOf(a) - menu.indexOf(b)));
+  for (const card of research.scorecards) for (const h of [...card.bull.horizons, ...card.bear.horizons]) {
+    if (h.hitRate == null) continue;
+    assert.ok(h.hitRateLow! <= h.hitRate && h.hitRate <= h.hitRateHigh!, `${card.indicatorId}: interval brackets the rate`);
+    assert.ok(h.baseRate! >= 0 && h.baseRate! <= 1);
+    assert.ok(Math.abs(h.edge! - (h.hitRate - h.baseRate!)) < 1e-12);
+  }
+  assert.ok(research.scorecards.every(card => card.bullBearSpread == null || Number.isFinite(card.bullBearSpread)));
   const kk = research.scorecards.find(card => card.indicatorId === "kk_supertrend")!;
   assert.ok(kk.bull.flips > 0 && kk.bear.flips > 0);
   assert.deepEqual(kk.bull.horizons.map(h => h.bars), [10, 30, 90]);

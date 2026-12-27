@@ -12,6 +12,10 @@ export function formatPrice(value: number | null | undefined, denomination = "US
 }
 
 export const formatPct = (value: number | null | undefined) => value == null || !Number.isFinite(value) ? "—" : `${(value * 100).toFixed(1)}%`;
+/** A difference between two shares, in percentage points, always signed: "+5.2 pts". */
+export const formatPoints = (value: number | null | undefined) => value == null || !Number.isFinite(value) ? "—" : `${value < 0 ? "−" : "+"}${Math.abs(value * 100).toFixed(1)} pts`;
+/** A 0–1 interval as whole percentages: "41–74%". */
+export const formatRange = (low: number | null | undefined, high: number | null | undefined) => low == null || high == null || !Number.isFinite(low) || !Number.isFinite(high) ? "—" : `${Math.round(low * 100)}–${Math.round(high * 100)}%`;
 export const formatDate = (value: number | null | undefined) => value == null ? "—" : new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }).format(value);
 
 export function quoteAge(retrievedAt: string | null | undefined, now: number): string {
